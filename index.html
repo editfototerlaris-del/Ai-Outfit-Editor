@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Outfit Transfer & Smart Refine Editor (Animated Bright Gradient)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Menggunakan font Inter secara default */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        
+        /* --- CSS untuk Gradien Animasi dari Merah ke Ungu CERAH --- */
+        html, body {
+            margin: 0;
+            padding: 0;
+            height: 100%;
+        }
+        
+        body { 
+            font-family: 'Inter', sans-serif;
+            min-height: 100vh;
+            /* WARNA GRADIENT LEBIH CERAH: Merah (#FF0000) -> Magenta (#FF00FF) -> Ungu Violet Terang (#A020F0) */
+            background: linear-gradient(-45deg, #FF0000, #FF6600, #FF00FF, #A020F0, #9400D3);
+            background-size: 600% 600%; /* Membuat gradien sangat besar untuk pergerakan halus */
+            animation: gradient-shift 18s ease infinite; /* Sedikit diperpanjang menjadi 18s untuk kehalusan */
+            color: #fff; /* Pastikan teks tetap putih */
+        }
+
+        @keyframes gradient-shift {
+            0% {
+                background-position: 0% 50%;
+            }
+            50% {
+                background-position: 100% 50%; /* Bergerak ke tengah kanan */
+            }
+            100% {
+                background-position: 0% 50%;
+            }
+        }
+        /* --- Akhir CSS Gradien Animasi --- */
+
+        /* Mengubah warna latar belakang komponen agar tetap terlihat di atas gradien */
+        .bg-gray-900 {
+            background-color: rgba(17, 24, 39, 0.9); /* Sedikit transparan untuk melihat gradien di bawahnya */
+        }
+        .bg-gray-800 {
+            background-color: rgba(31, 41, 55, 0.95);
+        }
+        .canvas-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            max-width: 600px;
+            margin: 0 auto;
+        }
+
+        #imageCanvas, #maskCanvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            border-radius: 0.75rem; 
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+            transition: all 0.3s ease;
+        }
+        
+        #maskCanvas {
+            /* Kursor default disembunyikan karena kita menggunakan kursor kustom dari JS */
+            cursor: none; 
+        }
+
+        .btn-primary {
+            transition: transform 0.1s ease, background-color 0.1s ease;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        .btn-primary:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 6px 8px rgba(0, 0, 0, 0.15);
+        }
+        .btn-primary:active {
+            transform: translateY(0);
+            box-shadow: none;
+        }
+
+    </style>
+</head>
+<body class="p-4 sm:p-8"> <!-- Menghapus class bg-gray-900 dari body karena sudah ditangani CSS -->
+
+    <!-- Kontainer Utama -->
+    <div class="max-w-7xl mx-auto">
+        <header class="text-center mb-8">
+            <h1 class="text-4xl font-extrabold text-indigo-300">Editor AI Ganti Busana & Smart Refine</h1>
+            <p class="text-gray-200 mt-2" id="securityStatus">Memuat keamanan...</p>
+        </header>
+
+        <main class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            
+            <!-- Kolom 1: Kontrol Upload dan Preview Foto -->
+            <div class="lg:col-span-1 space-y-6">
+
+                <!-- Upload Foto Model & Preview -->
+                <div class="bg-gray-800 p-5 rounded-xl shadow-2xl border border-gray-700">
+                    <label for="modelPhotoInput" class="block text-sm font-medium mb-2 text-gray-300">1. Unggah Foto Model</label>
+                    <input type="file" id="modelPhotoInput" accept="image/*" class="upload-input block w-full text-sm text-gray-300
+                        file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold
+                        file:bg-indigo-500 file:text-white hover:file:bg-indigo-600 cursor-pointer">
+                    <p id="modelStatus" class="mt-2 text-xs text-green-400"></p>
+                    <img id="modelPreview" class="mt-4 rounded-lg object-contain w-full h-40 border border-gray-600 hidden" alt="Pratinjau Foto Model">
+                </div>
+
+                <!-- Upload Foto Busana & Preview -->
+                <div class="bg-gray-800 p-5 rounded-xl shadow-2xl border border-gray-700">
+                    <label for="outfitPhotoInput" class="block text-sm font-medium mb-2 text-gray-300">2. Unggah Foto Busana</label>
+                    <input type="file" id="outfitPhotoInput" accept="image/*" class="upload-input block w-full text-sm text-gray-300
+                        file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold
+                        file:bg-indigo-500 file:text-white hover:file:bg-indigo-600 cursor-pointer">
+                    <p id="outfitStatus" class="mt-2 text-xs text-green-400"></p>
+                    <img id="outfitPreview" class="mt-4 rounded-lg object-contain w-full h-40 border border-gray-600 hidden" alt="Pratinjau Foto Busana">
+                </div>
+
+                <!-- Tombol Generate Transfer -->
+                <button id="generateBtn" 
+                        class="btn-primary w-full py-3 px-6 text-lg font-bold rounded-xl bg-purple-600 hover:bg-purple-700 disabled:bg-gray-600 disabled:cursor-not-allowed flex items-center justify-center transition"
+                        disabled>
+                    <svg id="generateSpinner" class="animate-spin -ml-1 mr-3 h-5 w-5 text-white hidden" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    <span id="generateText">Generate Ganti Busana</span>
+                </button>
+                <p class="text-xs text-gray-400 text-center">Gabungkan busana dari foto kedua ke tubuh model dari foto pertama.</p>
+            </div>
+
+            <!-- Kolom 2: Kanvas Editor Hasil (Ukuran Medium - 1/3) -->
+            <div class="lg:col-span-1 bg-gray-800 p-5 rounded-xl shadow-2xl border border-gray-700 min-h-[400px]">
+                <h2 class="text-xl font-bold mb-4 text-center text-indigo-300" id="previewTitle">3. Hasil Preview</h2>
+                
+                <!-- Kontainer Kanvas -->
+                <div class="canvas-container aspect-square bg-gray-900 rounded-xl flex items-center justify-center p-2">
+                    <canvas id="imageCanvas" class="bg-gray-900"></canvas>
+                    <canvas id="maskCanvas" class="hidden"></canvas>
+                    <div id="placeholder" class="text-center text-gray-500 p-8">
+                        <svg class="mx-auto h-12 w-12 text-gray-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+                        </svg>
+                        <p class="mt-1">Hasil transfer busana akan muncul di sini.</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Kolom 3: Kontrol Brush dan Download -->
+            <div class="lg:col-span-1 space-y-6">
+                
+                <!-- Kontrol Brush Refine -->
+                <div class="bg-gray-800 p-5 rounded-xl shadow-2xl border border-gray-700">
+                    <h3 class="text-xl font-bold text-indigo-300 mb-4">4. Perbaiki Area (Brush)</h3>
+                    <p class="text-sm text-gray-400 mb-4">Gunakan brush ungu pada area mana pun di hasil transfer yang ingin diperbaiki, lalu klik 'Perbaiki Area'.</p>
+
+                    <div id="brushControls" class="space-y-4">
+                        <div class="flex items-center space-x-4">
+                            <label for="brushSize" class="text-sm text-gray-400">Ukuran Brush:</label>
+                            <input type="range" id="brushSize" min="10" max="100" value="30" class="brush-control w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer">
+                        </div>
+                        
+                        <div class="flex space-x-2">
+                            <!-- Tombol Undo -->
+                            <button id="undoBtn" class="refine-control p-2 rounded-full bg-gray-700 hover:bg-gray-600 disabled:bg-gray-900 transition" disabled>
+                                <svg class="w-6 h-6 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 0012 4.048c-3.193 0-6.262 1.543-8.156 4.192m15.356 2H20v5"></path></svg>
+                            </button>
+                            <!-- Tombol Redo -->
+                            <button id="redoBtn" class="refine-control p-2 rounded-full bg-gray-700 hover:bg-gray-600 disabled:bg-gray-900 transition" disabled>
+                                <svg class="w-6 h-6 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 20v-5h-.582m-15.356-2A8.001 8.001 0 0012 20.951c3.193 0 6.262-1.543 8.156-4.192m-15.356-2H4v5"></path></svg>
+                            </button>
+                            <!-- Tombol Hapus Semua -->
+                            <button id="eraseAllBtn" class="refine-control p-2 rounded-full bg-red-700 hover:bg-red-600 disabled:bg-gray-900 transition" disabled>
+                                <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                            </button>
+                            
+                            <!-- Tombol Refine/Perbaiki Area -->
+                            <button id="refineBtn" 
+                                    class="refine-control btn-primary flex-grow py-2 px-4 text-sm font-bold rounded-full bg-yellow-600 hover:bg-yellow-700 disabled:bg-gray-600 disabled:cursor-not-allowed flex items-center justify-center transition"
+                                    disabled>
+                                <svg id="refineSpinner" class="animate-spin -ml-1 mr-3 h-5 w-5 text-white hidden" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                </svg>
+                                <span id="refineText">Perbaiki Area</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tombol Unduh -->
+                <button id="downloadBtn" 
+                        class="btn-primary w-full py-3 px-6 text-lg font-bold rounded-xl bg-green-600 hover:bg-green-700 disabled:bg-gray-600 disabled:cursor-not-allowed flex items-center justify-center transition"
+                        disabled>
+                    <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                    <span>Unduh Hasil Akhir (.jpg)</span>
+                </button>
+            </div>
+        </main>
+        
+        <!-- Toast Message (Pesan Status) -->
+        <div id="toast" class="fixed bottom-4 left-1/2 transform -translate-x-1/2 p-4 bg-gray-700 text-white rounded-lg shadow-xl hidden transition duration-300 z-50"></div>
+
+    </div>
+
+    <script type="module">
+        // --- Firebase Imports dan Setup ---
+        // Firebase digunakan untuk autentikasi anonim yang diperlukan oleh API
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Variabel global dari Canvas Environment (dibiarkan kosong jika tidak berjalan di Canvas)
+        const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+        
+        // Inisialisasi Firebase
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const auth = getAuth(app);
+        
+        // Variabel Global Aplikasi 
+        let currentUserId = null;
+
+        const API_KEY = ""; // Kunci API dibiarkan kosong, akan diisi oleh lingkungan Canvas
+        // Model untuk Image Generation/Editing
+        const IMAGE_API_MODEL = "gemini-2.5-flash-image-preview";
+        const IMAGE_API_URL = `https://generativelanguage.googleapis.com/v1beta/models/${IMAGE_API_MODEL}:generateContent?key=${API_KEY}`;
+        
+        let modelImageBase64 = null;
+        let outfitImageBase64 = null;
+        let previewImageBase64 = null;
+
+        // Canvas dan Context
+        const imageCanvas = document.getElementById('imageCanvas');
+        const maskCanvas = document.getElementById('maskCanvas');
+        const imageCtx = imageCanvas.getContext('2d');
+        const maskCtx = maskCanvas.getContext('2d');
+        
+        // Brush State
+        let brushSize = 30;
+        const BRUSH_COLOR = "#800080"; // Ungu
+        const BRUSH_OPACITY = 0.8; 
+        let isDrawing = false;
+        let lastX = 0;
+        let lastY = 0;
+
+        // Undo/Redo State (untuk Mask)
+        const history = [];
+        let historyIndex = -1;
+
+        // Element UI
+        const generateBtn = document.getElementById('generateBtn');
+        const refineBtn = document.getElementById('refineBtn');
+        const downloadBtn = document.getElementById('downloadBtn');
+        const placeholder = document.getElementById('placeholder');
+        const toast = document.getElementById('toast');
+        const modelPhotoInput = document.getElementById('modelPhotoInput');
+        const outfitPhotoInput = document.getElementById('outfitPhotoInput');
+
+
+        // --- Autentikasi dan State UI (Mode Publik) ---
+
+        /** Fungsi yang dijalankan setelah autentikasi. Menyiapkan ID pengguna dan status UI. */
+        function setupPermissions(user) {
+            currentUserId = user.uid;
+            // Semua pengguna yang terautentikasi (anonim) diizinkan menggunakan fitur AI.
+            document.getElementById('securityStatus').textContent = '✅ Mode Publik Aktif. Mulai dengan mengunggah 2 foto.';
+            updateUIState(); // Terapkan status UI awal
+        }
+
+        /** Memperbarui status tombol dan interaksi UI berdasarkan data yang tersedia. */
+        function updateUIState() {
+            // Tombol Generate hanya aktif jika kedua foto telah diupload
+            const canGenerate = modelImageBase64 && outfitImageBase64;
+            generateBtn.disabled = !canGenerate;
+            generateBtn.classList.toggle('bg-purple-600', canGenerate);
+            generateBtn.classList.toggle('bg-gray-600', !canGenerate);
+
+            // Tombol Refine dan Download hanya aktif jika ada gambar preview
+            const hasPreview = !!previewImageBase64;
+            refineBtn.disabled = !hasPreview;
+            downloadBtn.disabled = !hasPreview;
+            
+            // Kontrol brush (Undo, Redo, Erase)
+            document.getElementById('undoBtn').disabled = historyIndex <= 0;
+            document.getElementById('redoBtn').disabled = historyIndex >= history.length - 1;
+            document.getElementById('eraseAllBtn').disabled = historyIndex < 0;
+
+            // Semua pengguna diizinkan menggunakan brush jika ada preview.
+            maskCanvas.style.pointerEvents = hasPreview ? 'auto' : 'none';
+            updateBrushSize(brushSize);
+        }
+        
+        
+        // --- Utils dan Helper Functions ---
+
+        /** Menampilkan pesan status (Toast) */
+        function showToast(message, isError = false) {
+            toast.textContent = message;
+            // Pastikan tidak ada class 'hidden' sebelum mengatur ulang
+            toast.className = `fixed bottom-4 left-1/2 transform -translate-x-1/2 p-4 rounded-lg shadow-xl transition duration-300 z-50 ${isError ? 'bg-red-700' : 'bg-gray-700'} block`;
+            
+            // Sembunyikan setelah 5 detik
+            setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 5000);
+        }
+
+        function getBase64Data(data) {
+            if (data && data.startsWith('data:')) {
+                return data.split(',')[1];
+            }
+            return data;
+        }
+
+        function fileToBase64(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.readAsDataURL(file);
+                reader.onload = () => resolve(reader.result);
+                reader.onerror = error => reject(error);
+            });
+        }
+
+        /** Menggambar gambar base64 ke kanvas, menyesuaikan ukuran dan rasio aspek. */
+        function drawImageOnCanvas(base64Image, canvas, ctx) {
+            return new Promise((resolve) => {
+                const img = new Image();
+                img.onload = () => {
+                    const container = canvas.parentElement;
+                    const containerSize = container.clientWidth - 4; // Mengurangi padding kontainer
+                    const size = containerSize;
+                    
+                    // Set ukuran kanvas gambar internal
+                    canvas.width = size;
+                    canvas.height = size;
+                    
+                    // Hitung rasio untuk fit dalam container
+                    const ratio = Math.min(size / img.width, size / img.height);
+                    const dx = (size - img.width * ratio) / 2;
+                    const dy = (size - img.height * ratio) / 2;
+                    const dw = img.width * ratio;
+                    const dh = img.height * ratio;
+
+                    ctx.clearRect(0, 0, size, size);
+                    ctx.drawImage(img, dx, dy, dw, dh);
+                    
+                    resolve();
+                };
+                img.onerror = () => {
+                     showToast("Gagal memuat gambar base64 ke kanvas.", true);
+                     resolve(); // Tetap resolve meski gagal
+                };
+                img.src = base64Image;
+            });
+        }
+
+        function getCanvasBase64(canvas) {
+            const dataUrl = canvas.toDataURL('image/png');
+            return getBase64Data(dataUrl);
+        }
+
+        /** Helper function for general API calls (Image or Text) with exponential backoff */
+        async function handleApiCall(payload, apiUrl, buttonId, retries = 3) {
+            const spinnerId = buttonId.replace('Btn', 'Spinner');
+            const textId = buttonId.replace('Btn', 'Text');
+
+            // Set loading state for the specific button
+            toggleLoading(true, buttonId);
+
+            for (let i = 0; i < retries; i++) {
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (response.status === 429 && i < retries - 1) {
+                        const delay = Math.pow(2, i) * 1000;
+                        await new Promise(resolve => setTimeout(resolve, delay));
+                        continue; 
+                    }
+
+                    if (!response.ok) {
+                        const errorBody = await response.json();
+                        throw new Error(`API Error ${response.status}: ${errorBody.error?.message || response.statusText}`);
+                    }
+                    
+                    const result = await response.json();
+                    
+                    toggleLoading(false, buttonId);
+                    return result;
+
+                } catch (error) {
+                    if (i === retries - 1) {
+                        toggleLoading(false, buttonId);
+                        throw error;
+                    }
+                    const delay = Math.pow(2, i) * 1000;
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                }
+            }
+            throw new Error("Panggilan API gagal setelah beberapa kali percobaan.");
+        }
+
+
+        /** Toggle loading state for image buttons */
+        function toggleLoading(isLoading, buttonId) {
+            const btn = document.getElementById(buttonId);
+            const spinner = document.getElementById(buttonId.replace('Btn', 'Spinner'));
+            const text = document.getElementById(buttonId.replace('Btn', 'Text'));
+            
+            btn.disabled = isLoading;
+            spinner.classList.toggle('hidden', !isLoading);
+            text.classList.toggle('hidden', isLoading);
+            
+            // Non-loading state, check full permissions again
+            if (!isLoading) {
+                updateUIState(); 
+            }
+        }
+        
+        /** Menyesuaikan ukuran canvas agar sesuai dengan kontainer dan menggambar ulang preview. */
+        function updateCanvasSize() {
+            const container = imageCanvas.parentElement;
+            const containerSize = container.clientWidth - 4;
+            const size = containerSize;
+
+            // Set ukuran fisik kanvas internal (penting untuk rendering dan event listener)
+            imageCanvas.width = size;
+            imageCanvas.height = size;
+            maskCanvas.width = size;
+            maskCanvas.height = size;
+
+            // Set ukuran style kanvas (agar terlihat di layar)
+            imageCanvas.style.width = `${size}px`;
+            imageCanvas.style.height = `${size}px`;
+            maskCanvas.style.width = `${size}px`;
+            maskCanvas.style.height = `${size}px`;
+            
+            // Gambar ulang jika ada gambar preview
+            if (previewImageBase64) {
+                // Menggambar ulang gambar utama dan mask
+                drawImageOnCanvas(previewImageBase64, imageCanvas, imageCtx);
+                redrawMaskFromHistory();
+            }
+            
+            // Tampilkan atau sembunyikan placeholder
+            if (previewImageBase64) {
+                placeholder.classList.add('hidden');
+                imageCanvas.classList.remove('hidden');
+                maskCanvas.classList.remove('hidden');
+            } else {
+                placeholder.classList.remove('hidden');
+                imageCanvas.classList.add('hidden');
+                maskCanvas.classList.add('hidden');
+            }
+            
+            updateUIState();
+        }
+
+        // --- Fungsi Logika Masking dan Refine ---
+
+        function updateBrushSize(size) {
+            brushSize = size;
+            const halfSize = size / 2;
+            // Update kursor CSS pada maskCanvas untuk menunjukkan ukuran brush kustom
+            maskCanvas.style.cursor = `url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}"><circle cx="${halfSize}" cy="${halfSize}" r="${halfSize - 1}" stroke="white" stroke-width="2" fill="rgba(128, 0, 128, 0.5)"/></svg>') ${halfSize} ${halfSize}, crosshair`;
+        }
+
+        function getMousePos(canvas, evt) {
+            const rect = canvas.getBoundingClientRect();
+            // Hitung skala untuk menyesuaikan koordinat mouse dengan dimensi kanvas internal
+            const scaleX = canvas.width / rect.width; 
+            const scaleY = canvas.height / rect.height; 
+            return {
+                x: (evt.clientX - rect.left) * scaleX,
+                y: (evt.clientY - rect.top) * scaleY
+            };
+        }
+        
+        // Fungsi untuk mendapatkan posisi sentuhan
+        function getTouchPos(canvas, evt) {
+            const rect = canvas.getBoundingClientRect();
+            const touch = evt.touches[0];
+            const scaleX = canvas.width / rect.width; 
+            const scaleY = canvas.height / rect.height; 
+            return {
+                x: (touch.clientX - rect.left) * scaleX,
+                y: (touch.clientY - rect.top) * scaleY
+            };
+        }
+
+        function drawLine(ctx, x1, y1, x2, y2) {
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+            ctx.lineWidth = brushSize * 2;
+            ctx.lineCap = 'round';
+            ctx.strokeStyle = `rgba(${parseInt(BRUSH_COLOR.substring(1, 3), 16)}, ${parseInt(BRUSH_COLOR.substring(3, 5), 16)}, ${parseInt(BRUSH_COLOR.substring(5, 7), 16)}, ${BRUSH_OPACITY})`;
+            ctx.stroke();
+        }
+
+        function startDrawing(e) {
+            e.preventDefault();
+            if (refineBtn.disabled || !previewImageBase64) return;
+            isDrawing = true;
+            const pos = e.touches ? getTouchPos(maskCanvas, e) : getMousePos(maskCanvas, e);
+            lastX = pos.x;
+            lastY = pos.y;
+            // Gambar satu titik di awal
+            drawLine(maskCtx, lastX, lastY, lastX, lastY);
+        }
+
+        function draw(e) {
+            e.preventDefault();
+            if (!isDrawing) return;
+            const pos = e.touches ? getTouchPos(maskCanvas, e) : getMousePos(maskCanvas, e);
+            drawLine(maskCtx, lastX, lastY, pos.x, pos.y);
+            lastX = pos.x;
+            lastY = pos.y;
+        }
+
+        function stopDrawing(e) {
+            e.preventDefault();
+            if (isDrawing) {
+                isDrawing = false;
+                saveMaskState();
+            }
+        }
+
+        function saveMaskState() {
+            // Hapus semua redo state
+            if (historyIndex < history.length - 1) {
+                history.splice(historyIndex + 1);
+            }
+            // Tambahkan state mask saat ini ke history
+            history.push(maskCanvas.toDataURL('image/png'));
+            historyIndex = history.length - 1;
+            updateUIState(); // Perbarui tombol Undo/Redo/Erase
+        }
+        
+        function redrawMaskFromHistory() {
+            if (historyIndex < 0 || history.length === 0) {
+                maskCtx.clearRect(0, 0, maskCanvas.width, maskCanvas.height);
+                return;
+            }
+            const img = new Image();
+            img.onload = () => {
+                maskCtx.clearRect(0, 0, maskCanvas.width, maskCanvas.height);
+                maskCtx.drawImage(img, 0, 0, maskCanvas.width, maskCanvas.height);
+                updateUIState();
+            };
+            img.src = history[historyIndex];
+        }
+
+        // --- Event Handlers Utama ---
+
+        /** Handler untuk proses Generate Awal (Outfit Transfer) */
+        async function handleGenerate() {
+            if (!modelImageBase64 || !outfitImageBase64) {
+                showToast("Silakan unggah kedua foto terlebih dahulu.", true);
+                return;
+            }
+
+            // Dapatkan base64 data mentah (tanpa header data:image/...)
+            const modelData = getBase64Data(modelImageBase64);
+            const outfitData = getBase64Data(outfitImageBase64);
+            
+            showToast("Memulai transfer busana AI... Ini mungkin memakan waktu 30-60 detik.", false);
+
+            const userPrompt = "Transfer the outfit from the second image (outfit image) onto the person in the first image (model image). Maintain the model's pose and style, focusing on a seamless and realistic transfer.";
+            
+            const payload = {
+                contents: [
+                    {
+                        role: "user",
+                        parts: [
+                            { text: userPrompt },
+                            { inlineData: { mimeType: "image/png", data: modelData } },
+                            { inlineData: { mimeType: "image/png", data: outfitData } }
+                        ]
+                    }
+                ],
+                generationConfig: {
+                    responseModalities: ["IMAGE"]
+                }
+            };
+
+            try {
+                const result = await handleApiCall(payload, IMAGE_API_URL, 'generateBtn');
+                
+                const base64Data = result?.candidates?.[0]?.content?.parts?.find(p => p.inlineData)?.inlineData?.data;
+                if (!base64Data) {
+                    throw new Error("Respons API tidak mengandung data gambar.");
+                }
+
+                previewImageBase64 = `data:image/png;base64,${base64Data}`;
+                // Pastikan kanvas diupdate ukurannya dan gambar di-draw
+                await drawImageOnCanvas(previewImageBase64, imageCanvas, imageCtx);
+                updateCanvasSize(); 
+
+                // Reset mask and history for new image
+                maskCtx.clearRect(0, 0, maskCanvas.width, maskCanvas.height);
+                history.length = 0;
+                historyIndex = -1;
+                saveMaskState(); // Simpan state mask kosong pertama
+
+                showToast("✅ Transfer busana berhasil! Anda bisa mulai 'Refine Area' sekarang.", false);
+
+            } catch (error) {
+                console.error("Error during outfit transfer:", error);
+                showToast(`❌ Gagal Generate: ${error.message}`, true);
+                previewImageBase64 = null;
+                updateCanvasSize(); // Tetap update untuk menampilkan placeholder jika gagal
+            } finally {
+                updateUIState();
+            }
+        }
+
+        /** Handler untuk proses Refine/Perbaikan Area (Inpainting) */
+        async function handleRefine() {
+            if (!previewImageBase64 || historyIndex < 0) {
+                showToast("Tidak ada gambar hasil atau area untuk diperbaiki.", true);
+                return;
+            }
+            
+            // Dapatkan base64 dari gambar saat ini
+            const currentImageData = getBase64Data(previewImageBase64);
+            // Dapatkan base64 dari mask (area yang perlu diperbaiki)
+            const maskData = getCanvasBase64(maskCanvas);
+            
+            showToast("Memperbaiki area yang ditandai... Ini bisa memakan waktu.", false);
+            
+            const userPrompt = "Inpaint and fix the masked region (purple area) in the first image (current image). The second image (mask) indicates the area to repair. Generate a refined image based on the original content, focusing on fixing unnatural clothing folds or artifacts caused by the transfer process. Do not change the underlying outfit or person's identity.";
+            
+            const payload = {
+                contents: [
+                    {
+                        role: "user",
+                        parts: [
+                            { text: userPrompt },
+                            { inlineData: { mimeType: "image/png", data: currentImageData } },
+                            { inlineData: { mimeType: "image/png", data: maskData } }
+                        ]
+                    }
+                ],
+                generationConfig: {
+                    responseModalities: ["IMAGE"]
+                }
+            };
+            
+            try {
+                const result = await handleApiCall(payload, IMAGE_API_URL, 'refineBtn');
+                
+                const base64Data = result?.candidates?.[0]?.content?.parts?.find(p => p.inlineData)?.inlineData?.data;
+                if (!base64Data) {
+                    throw new Error("Respons API tidak mengandung data gambar.");
+                }
+
+                previewImageBase64 = `data:image/png;base64,${base64Data}`;
+                await drawImageOnCanvas(previewImageBase64, imageCanvas, imageCtx);
+
+                // Hapus mask dan reset history setelah refine berhasil
+                maskCtx.clearRect(0, 0, maskCanvas.width, maskCanvas.height);
+                history.length = 0;
+                historyIndex = -1;
+                saveMaskState();
+
+                showToast("✅ Perbaikan area berhasil! Hasil akhir siap diunduh.", false);
+
+            } catch (error) {
+                console.error("Error during image refine:", error);
+                showToast(`❌ Gagal Refine: ${error.message}`, true);
+            } finally {
+                updateUIState();
+            }
+        }
+
+
+        // --- Inisialisasi dan Listeners ---
+
+        document.addEventListener('DOMContentLoaded', () => {
+            // 1. Setup Auth
+            onAuthStateChanged(auth, (user) => {
+                if (user) {
+                    setupPermissions(user);
+                } else {
+                    // Sign in anonymously jika belum ada user
+                    if (!initialAuthToken) {
+                        signInAnonymously(auth).catch(e => console.error("Anonymous Sign-in failed:", e));
+                    }
+                    // Sign in dengan custom token jika tersedia (lingkungan canvas)
+                    else {
+                        signInWithCustomToken(auth, initialAuthToken)
+                            .then(() => {})
+                            .catch(e => {
+                                console.error("Custom token sign-in failed:", e);
+                                // Fallback ke anonymous jika custom token gagal
+                                signInAnonymously(auth).catch(e2 => console.error("Anonymous Sign-in failed after custom token failure:", e2));
+                            });
+                    }
+                }
+            });
+            
+            // 2. Setup Canvas Size dan Responsiveness
+            window.addEventListener('resize', updateCanvasSize);
+            updateCanvasSize(); // Panggil pertama kali untuk inisialisasi ukuran
+
+            // 3. Event Listeners untuk Upload Foto
+            modelPhotoInput.addEventListener('change', async (e) => {
+                const file = e.target.files[0];
+                if (file) {
+                    document.getElementById('modelPreview').src = URL.createObjectURL(file);
+                    document.getElementById('modelPreview').classList.remove('hidden');
+                    document.getElementById('modelStatus').textContent = `Foto Model: ${file.name}`;
+                    modelImageBase64 = await fileToBase64(file);
+                } else {
+                    document.getElementById('modelPreview').classList.add('hidden');
+                    document.getElementById('modelStatus').textContent = '';
+                    modelImageBase64 = null;
+                }
+                updateUIState();
+            });
+
+            outfitPhotoInput.addEventListener('change', async (e) => {
+                const file = e.target.files[0];
+                if (file) {
+                    document.getElementById('outfitPreview').src = URL.createObjectURL(file);
+                    document.getElementById('outfitPreview').classList.remove('hidden');
+                    document.getElementById('outfitStatus').textContent = `Foto Busana: ${file.name}`;
+                    outfitImageBase64 = await fileToBase64(file);
+                } else {
+                    document.getElementById('outfitPreview').classList.add('hidden');
+                    document.getElementById('outfitStatus').textContent = '';
+                    outfitImageBase64 = null;
+                }
+                updateUIState();
+            });
+            
+            // 4. Event Listener Tombol Utama
+            generateBtn.addEventListener('click', handleGenerate);
+            refineBtn.addEventListener('click', handleRefine);
+
+            // 5. Event Listeners Canvas (Brush)
+            maskCanvas.addEventListener('mousedown', startDrawing);
+            maskCanvas.addEventListener('touchstart', startDrawing);
+            maskCanvas.addEventListener('mouseup', stopDrawing);
+            maskCanvas.addEventListener('touchend', stopDrawing);
+            maskCanvas.addEventListener('mouseout', () => { if(isDrawing) stopDrawing({touches: []}); });
+            maskCanvas.addEventListener('mousemove', draw);
+            maskCanvas.addEventListener('touchmove', draw);
+            
+            // 6. Event Listeners Kontrol Brush
+            document.getElementById('brushSize').addEventListener('input', (e) => {
+                updateBrushSize(parseInt(e.target.value));
+            });
+            
+            document.getElementById('undoBtn').addEventListener('click', () => {
+                if (historyIndex > 0) {
+                    historyIndex--;
+                    redrawMaskFromHistory();
+                }
+            });
+            
+            document.getElementById('redoBtn').addEventListener('click', () => {
+                if (historyIndex < history.length - 1) {
+                    historyIndex++;
+                    redrawMaskFromHistory();
+                }
+            });
+
+            document.getElementById('eraseAllBtn').addEventListener('click', () => {
+                maskCtx.clearRect(0, 0, maskCanvas.width, maskCanvas.height);
+                // Reset history
+                history.length = 0;
+                historyIndex = -1;
+                saveMaskState();
+                showToast("Area perbaikan telah dihapus.", false);
+            });
+            
+            // 7. Event Listener Unduh
+            downloadBtn.addEventListener('click', () => {
+                if (!previewImageBase64) {
+                    showToast("Tidak ada gambar yang siap diunduh.", true);
+                    return;
+                }
+                const link = document.createElement('a');
+                // Mengganti mime type ke JPEG saat mengunduh untuk ukuran file yang lebih kecil
+                link.href = imageCanvas.toDataURL('image/jpeg', 0.9); 
+                link.download = `ai-outfit-transfer-final-${new Date().toISOString().slice(0, 10)}.jpg`;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                showToast("Gambar berhasil diunduh!", false);
+            });
+            
+            // Panggil ini untuk memastikan ukuran brush default diterapkan pada kursor
+            updateBrushSize(brushSize);
+        });
+    </script>
+</body>
+</html>
